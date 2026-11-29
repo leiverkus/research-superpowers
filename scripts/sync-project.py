@@ -92,6 +92,7 @@ SYNCED_PATHS = (
     "scripts/bib-subset.py",
     "scripts/bib-search.py",
     "scripts/check-pdf-version.py",
+    "scripts/check-quotes.py",
     "scripts/add-to-library.py",
     "scripts/optimize-pdf.py",
     "scripts/forward-search.py",

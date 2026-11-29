@@ -46,7 +46,14 @@ declared in that skill's frontmatter.
   must yield the same key in every project.
 - If a bibkey still collides (same author, same year, same first title word),
   append the letter suffix **after the year** (`mazar-2011b-iron-age`)
-- Min. 1 verbatim quote per focus block, with page number, max ~5
+- Min. 1 verbatim quote per focus block, with page number, max ~5 — copied
+  from the PDF, never from memory, anchored to the *printed* page. Before you
+  report back, run `python scripts/check-quotes.py --key <bibkey> --strict` and
+  fix every finding from the PDF (`altered` → the PDF's wording, `gap` → `[…]`,
+  `not-found` → quote the passage or paraphrase without quotation marks, wrong
+  page → the printed page). A translation in quotation marks is marked
+  `(p. 12, transl.)`. Report the final verdict counts. See "Checking the quotes"
+  in the embedded skill.
 - Min. 1–5 claims per focus block, each one sentence with page reference
 - **Scope-faithful:** every thesis and claim keeps the source's hedges
   (*probably*, *suggests*), its scope (site, stratum, region, period, corpus,
