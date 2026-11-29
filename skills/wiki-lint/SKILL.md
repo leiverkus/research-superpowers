@@ -49,10 +49,11 @@ than overridden — the override is an audit trail, not a substitute.
    - **Read the `=== Research chronology ===` section** — `CHRONO-ORDER` (a `responds-to` / `supersedes` / `revises` edge pointing from an earlier source to a later one) fails the run: move the edge to the later page, or set `orig_year` if a date is wrong. `ANACHRONISM` and `SUPERSEDED-CITED` are advisory: the first is fixed by moving the edge, the second is a question for the author — is the older source cited as history or as the current state?
 6. **Review the open review flags** — the `=== Review flags ===` section lists open `review_flags` (content findings from `semantic-wiki-review`). These do **not** fail the exit code, but they **gate drafting** (see `drafting-manuscript`): decide with the user per flag — fix the underlying issue and set `state: resolved`, or leave it open and let drafting log an override. Do not clear a flag by deleting it.
 7. **Check authority-ID coverage** — the `=== Authority-ID coverage (entities) ===` section reports how many entities carry a `gnd_id` / `idai_gazetteer_id` / `wikidata_qid` and lists the untagged (`--verbose`). Advisory only. For persons and places, resolve and add the ID (via `dao-paper-search` `resolve_author` / `resolve_site`) — it is the join key for cross-project linkage (`wiki-global-graph.py overlap`); datasets / methods / software may legitimately have none. Work the untagged list rather than letting it accumulate.
-8. **Handle orphans** — pages with no incoming wikilinks: decide link-in, delete, or mark as root
-9. **Re-run lint** until exit 0 on errors
-10. **Log** the run in `knowledge/_meta/log.md` with summary (N errors fixed, N warnings deferred, N open flags)
-11. **Dispatch `wiki-linter` subagent** (optional) for large wikis — see `agents/wiki-linter.md`
+8. **Check the quotes against the PDFs** — `python scripts/check-quotes.py --problems-only`. Advisory, and only where the shared library is configured (it reads the PDFs; CI has none). It lists every quote on a source page that does not stand in its PDF as written — `altered`, `gap` (a cut without `[…]`), `not-found`, `translated?` — and every quote anchored to the wrong printed page. Fix each from the PDF, as `ingest-source` describes under "Checking the quotes"; a PDF flagged as having a degraded text layer is checked by eye. Pages ingested before the check existed are where the findings are: on the live corpus, 76 of ~2,560 quotes and 115 page anchors (most of them physical PDF pages cited as printed ones).
+9. **Handle orphans** — pages with no incoming wikilinks: decide link-in, delete, or mark as root
+10. **Re-run lint** until exit 0 on errors
+11. **Log** the run in `knowledge/_meta/log.md` with summary (N errors fixed, N warnings deferred, N open flags, N quote findings)
+12. **Dispatch `wiki-linter` subagent** (optional) for large wikis — see `agents/wiki-linter.md`
 
 **See also:** `scripts/wiki-to-graph.py` is the sibling tool for *structure analysis* (not validation) — it exports the wiki as a graph (`graph.json` / `graph.graphml`) and reports god_nodes (most-connected pages) and bridges (entities joining otherwise-unconnected sources). Useful after a lint pass to spot hubs and weak links; it reads the same `relations` frontmatter the linter validates.
 
@@ -127,6 +128,9 @@ digraph lint {
 ```
 
 ## What lint-wiki.py Checks
+
+*Not the quotes: whether a quote's words stand in the PDF is `scripts/check-quotes.py`
+(step 8) — it needs the PDFs, and `lint-wiki.py` must run where there are none.*
 
 (per the template's `scripts/lint-wiki.py`)
 

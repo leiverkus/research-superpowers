@@ -6,6 +6,52 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+Existing projects get the new script with `python scripts/sync-project.py
+--from-registry --apply` (it is on the synced-script list). The rule changes are
+in skills and agents and need no project update; the template `CLAUDE.md` ingest
+step applies only to newly scaffolded projects.
+
+### Added
+
+- **`scripts/check-quotes.py` — every verbatim quote on a source page checked
+  against its PDF.** A quote is the part of a source page a reader takes on
+  trust, and nothing checked it. The script re-opens `<library>/pdf/<bibkey>.pdf`
+  and compares each `«…»` (prose and `because:`) and `> "…"` with the PDF text,
+  letter by letter and without a model, so the same page and PDF always give the
+  same verdict:
+  - `ok`, `altered` (quote words vs. PDF words printed side by side), `gap` (a
+    cut without `[…]`), `not-found`, `translated?` (another language than the
+    PDF), and a wrong *printed* page;
+  - PDF artefacts are not differences: hyphenation, ligatures, diacritics,
+    JSTOR text layers that run words together, footers and running heads
+    between the two pages of a quote, two-column pages read straight across
+    (retried in pdftotext's `-raw` order), footnote markers;
+  - a dropped or added negation and a changed number are always differences;
+  - printed pages come from the page numbers in the PDF's edge lines, or from
+    the `.bib` `pages` field; when neither works, no page check rather than a
+    guess.
+
+  Measured on 228 source pages in 8 live projects: 2,483 quotes `ok`, 76
+  findings, and 115 anchors on the wrong printed page — most of them the
+  physical PDF page cited as the printed one. In a hand-checked sample of 20
+  findings, 14 were real (among them "sixth century" where the PDF says
+  "fourth", a clause cut without `[…]`, an abstract declared verbatim that is
+  not, and German translations of English sources inside «…»); the rest were
+  OCR defects in old scans.
+
+### Changed
+
+- **`ingest-source`:** new checklist step 15 and SOFT-GATE condition (8) — the
+  ingest closes only when `check-quotes.py --key <bibkey> --strict` exits 0. New
+  section "Checking the quotes" with the verdicts and their fixes. A translation
+  inside quotation marks is marked `(p. 12, transl.)` / `(S. 12, Übers.)` and is
+  then not compared. `source-ingester` runs the check before it reports back.
+- **`wiki-lint`:** new advisory step 8 runs `check-quotes.py --problems-only`
+  over the whole wiki where the library is configured (CI has none).
+- **`drafting-manuscript`:** a direct quote enters the manuscript only after
+  the check passed it; the check result travels into every `drafter` dispatch,
+  and step 25 re-checks every quoted source.
+
 ## [0.49.0] — 2026-11-22
 
 Minor release that changes how `drafting-manuscript` works by default: the

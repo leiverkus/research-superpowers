@@ -40,14 +40,15 @@ One source × focus → one focus block inside `knowledge/sources/<slug>.md`. Re
 **Announce at start:** "Using ingest-source to add `<source>` to the wiki under focus: `<focus>`."
 
 <SOFT-GATE>
-Before closing the ingest, check that all five artefacts exist and are linked:
+Before closing the ingest, check that all eight conditions hold:
 (1) `knowledge/sources/<slug>.md` with complete frontmatter and at least one `## Focus:` block,
 (2) entities referenced via wikilinks,
 (3) BibTeX entry in `output/bibtex/references.bib` with matching key,
 (4) entry in `knowledge/_meta/log.md`,
 (5) `scripts/lint-wiki.py` exit code 0 for this source,
 (6) every `## Connections` line that asserts a stance toward another page (confirms / contradicts / supplements / builds-on / cites) has a matching entry in the page's `relations:` frontmatter, each with a `confidence` value (see "Typed relations" below). Plain mentions stay as wikilinks — no `relations:` entry required for them. No stance edge points from this source to a *later* one, and what the source says about earlier positions — its own author's included — is recorded as `responds-to` / `supersedes` / `revises` (see "Research chronology" below),
-(7) the BibTeX entry's `keywords` field carries 3–8 curated terms (first ingest) or has newly-recognized terms unioned in (re-ingest under a new focus) — see "BibTeX Entry Convention" below.
+(7) the BibTeX entry's `keywords` field carries 3–8 curated terms (first ingest) or has newly-recognized terms unioned in (re-ingest under a new focus) — see "BibTeX Entry Convention" below,
+(8) `scripts/check-quotes.py --key <bibkey> --strict` exits 0 — every quote on the page stands in the PDF as written, or is marked as a translation (see "Checking the quotes" below).
 
 If any condition is missing: explain to the user which, ask for a short reason for skipping, write it to `knowledge/_meta/gate-overrides.log`, and close out the ingest.
 </SOFT-GATE>
@@ -105,9 +106,10 @@ Create a task-list item for each:
 
     Keywords are the **recall** arm of the library search; `bib-search.py`'s rank-fused alias queries (`--q`) are the **ranking** arm. Fusion can only reorder pages that some alias literally matches — a source that describes its method in prose without ever naming it is invisible to every alias query, and the keywords you write *now, having just read the source*, are its only path into a later search result. Write them for the searcher who does not yet know this paper's vocabulary.
 14. **Append line to `knowledge/_meta/log.md`** — date, slug, action (`ingest` or `re-ingest`), focus, author
-15. **Run wiki-lint** — `python scripts/lint-wiki.py`. If errors, fix.
-16. **Verify wikilinks resolve** — all `[[…]]` point to existing pages
-17. **Post-round drift checks** — after the LAST ingest of a round, not per source. The round just created drift by design, and this is the cheapest moment to name it, while the context is loaded (the state-triggered session hook — see the `drift-report` skill — would only catch it at the NEXT session start):
+15. **Check the quotes against the PDF** — `python scripts/check-quotes.py --key <bibkey> --strict`. It re-opens the PDF and compares every quote on the page, mechanically. Fix each finding from the PDF, never from memory: `altered` → copy the PDF's wording (the report prints both); `gap` → put `[…]` where the quote skips text; `not-found` → find the passage and quote it, or take the quotation marks off and paraphrase; `translated?` → quote the original, or mark the translation; *on another page* → correct the anchor to the printed page. Re-run until it exits 0. See "Checking the quotes" below.
+16. **Run wiki-lint** — `python scripts/lint-wiki.py`. If errors, fix.
+17. **Verify wikilinks resolve** — all `[[…]]` point to existing pages
+18. **Post-round drift checks** — after the LAST ingest of a round, not per source. The round just created drift by design, and this is the cheapest moment to name it, while the context is loaded (the state-triggered session hook — see the `drift-report` skill — would only catch it at the NEXT session start):
     - **Pending merge:** the new bibkeys/keywords live in the project bib only; every *other* project's `bib-search` is blind to them until `merge-bibs.py` folds them into the master. Report it: "N new keyword term(s) / key(s) pending master merge — run `merge-bibs.py --report-only` when convenient." **`merge-bibs.py` is a plugin script, not a project one** — `python3 "${CLAUDE_PLUGIN_ROOT:-$RESEARCH_SUPERPOWERS_DIR}/scripts/merge-bibs.py"`; the project's `scripts/` does not contain it. Do not run the merge unasked (FACTUAL conflicts need a human verdict).
     - **Bibkey audit:** if `~/.config/research-superpowers/projects` lists ≥ 2 projects, run `python scripts/wiki-global-graph.py bibkeys <roots…>` — a new bibkey is exactly when a COLLISION or SPLIT can appear, and no single project's CI can see it.
 
@@ -169,6 +171,9 @@ digraph ingest {
     "Create/extend entity pages" [shape=box];
     "Add BibTeX" [shape=box];
     "Append log" [shape=box];
+    "Check quotes" [shape=box];
+    "Quotes in PDF?" [shape=diamond];
+    "Fix quotes from PDF" [shape=box];
     "Run wiki-lint" [shape=box];
     "Lint green?" [shape=diamond];
     "Fix issues" [shape=box];
@@ -199,7 +204,11 @@ digraph ingest {
     "Derive typed relations" -> "Create/extend entity pages";
     "Create/extend entity pages" -> "Add BibTeX";
     "Add BibTeX" -> "Append log";
-    "Append log" -> "Run wiki-lint";
+    "Append log" -> "Check quotes";
+    "Check quotes" -> "Quotes in PDF?";
+    "Quotes in PDF?" -> "Fix quotes from PDF" [label="no"];
+    "Fix quotes from PDF" -> "Check quotes";
+    "Quotes in PDF?" -> "Run wiki-lint" [label="yes"];
     "Run wiki-lint" -> "Lint green?";
     "Lint green?" -> "Fix issues" [label="no"];
     "Fix issues" -> "Run wiki-lint";
@@ -490,6 +499,52 @@ on the later page and leave a prose pointer in this page's `## Connections`
 ("Later response: [[mazar-2011]]"). `lint-wiki.py` reports forward-pointing stance
 edges as `ANACHRONISM`.
 
+## Checking the quotes
+
+A quotation is the one part of a source page a reader takes on trust: quotation
+marks and a page number look like grounding, and nobody re-opens the PDF to see
+whether the words are really there. `scripts/check-quotes.py` re-opens it. It
+reads every quote on the page — `«…»` in prose and in `because:`, `> "…"` under
+Direct quotes — and compares it with the PDF's text, letter by letter, with no
+model involved: the same page and the same PDF always give the same verdict.
+
+```bash
+python scripts/check-quotes.py --key <bibkey> --strict   # the ingest step
+python scripts/check-quotes.py --problems-only            # the whole wiki, as a worklist
+```
+
+| Verdict | What it means | Fix |
+|---|---|---|
+| `ok` | the quote stands in the PDF as written | — |
+| `altered` | the closest passage differs; the report prints quote words against PDF words | copy the PDF's wording |
+| `gap` | the quote's words are all there, but it skips PDF text without `[…]` | insert `[…]` |
+| `not-found` | nothing in the PDF comes close | find the passage, or paraphrase without quotation marks |
+| `translated?` | not found, and in another language than the PDF | quote the original, or mark the translation |
+| *on another page* | found, but not on the printed page the anchor names | correct the anchor |
+
+**What is not a difference.** Hyphenation, ligatures, typographic quotes and
+dashes, diacritics, a JSTOR text layer that runs words together, footnote
+markers, the footer and running head between two pages of a quote, the
+interleaved lines of a two-column page. **What always is:** a dropped or added
+negation, a changed number, a word the PDF does not have.
+
+**Translations.** A translation is not a quotation unless it says so. Mark it in
+the anchor — `«…» (p. 12, transl.)`, `(S. 12, Übers.)` — and the check skips it.
+Better still, quote the original and give the translation in brackets after the
+anchor: `> "…" (p. iv) [Idumea as a whole is to be understood …]`.
+
+**Pages.** The check compares the *printed* page. It reads the mapping off the
+page numbers in the PDF's headers and footers, or from the `.bib` `pages` field
+when the PDF has exactly that many pages; if neither works it skips the page
+check for that source rather than guess. An anchor with `~` or `ca.` is not
+page-checked.
+
+**Not checked:** quotes under five words (terms like «onomastics»), quotes in
+`## Connections` (they are from other works' PDFs), and whether a quote supports
+the claim it is attached to — that is `semantic-wiki-review`. A PDF whose text
+layer runs words together is flagged as unreliable; check its findings by eye.
+Run OCR on a scan without a text layer first.
+
 ## MCP Optimisation (recommended)
 
 > If `dao-paper-search-mcp` (see [`docs/recommended-mcps.md`](../../docs/recommended-mcps.md)) is available in the project, add two MCP steps to the ingest. Otherwise, stick with the manual path above.
@@ -603,6 +658,8 @@ For batch ingest (≥ 3 sources), dispatch `source-ingester` subagent per source
 | "If two focuses are similar I'll just pick one" | The skill warns at similar-focus detection but the user decides. Don't pretend two focus questions are the same when they aren't. |
 | "I'll just leave the contradiction as a `[[wikilink]]`" | Then the graph sees a generic edge and loses the stance. Mirror every confirms / contradicts / builds-on / cites into a typed `relations:` entry — that is the whole point of the typed-edge layer. |
 | "The qualifier is a detail — the gist is what matters" | The qualifier often *is* the claim. Dropping "in the excavated area" or "probably" turns a local, hedged finding into a general one the author never made — and the draft will cite it under their name. |
+| "I remember the passage well enough to quote it" | No — a quote written from memory is the one that comes out smoothed: a qualifier gone, a number changed, a clause cut without `[…]`. Copy it from the PDF, and let `check-quotes.py` prove it. On the live corpus the check found "sixth century" where the PDF says "fourth", and anchors to the physical PDF page instead of the printed one. |
+| "My translation in «…» is fine — the project writes German" | Not as a quotation. «…» says *these words stand in the source*. Quote the original, or mark it: «…» (p. 12, transl.) — the check then skips it, honestly. |
 | "I'll mark every relation `extracted` so it looks solid" | No — `extracted` means a quote + page backs it. Model-added links are `inferred`. Lint reports the inference-rate; inflating it is dishonest and hides which edges still need grounding. |
 
 ## Key Principles
@@ -612,7 +669,7 @@ For batch ingest (≥ 3 sources), dispatch `source-ingester` subagent per source
 - **The raw PDF is the archive** — `<library>/pdf/<bibkey>.pdf` is the canonical "everything"; the wiki is the interpretation.
 - **Wikilinks before full prose** — link every focus-relevant entity at first mention.
 - **Typed relations at ingest** — stance-bearing connections (confirms / contradicts / builds-on / cites) go into the `relations:` frontmatter as typed, confidence-tagged edges, not just prose wikilinks. The graph is born typed; `confidence: extracted` only with a quote + page.
-- **Verbatim quotations + page** — indispensable for drafts later; at least 1 quote per focus block.
+- **Verbatim quotations + page** — indispensable for drafts later; at least 1 quote per focus block. Copied from the PDF, anchored to the *printed* page, and checked by `check-quotes.py` before the ingest closes.
 - **Capture the examples, not just the claims** — the concrete cases a source uses (an artefact, site, dataset, passage) are what let a later draft develop a point instead of reflowing a bullet. Record them (or their page anchor) in `### Examples & illustrations`; a claim page with no examples produces dense prose downstream.
 - **Status: review on first pass** — only moves to `stable` after user review.
 - **Explicit boundaries** — name what the source does NOT address (within the focus). This honesty saves later confusion.

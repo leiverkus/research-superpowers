@@ -474,7 +474,10 @@ Steps:
 7. LLM updates `knowledge/_meta/index.md`.
 8. LLM writes an entry into `knowledge/_meta/log.md`.
 9. LLM appends the BibTeX entry to `output/bibtex/references.bib`.
-10. Human reviews the changes (git diff) and gives feedback.
+10. LLM runs `python scripts/check-quotes.py --key <bibkey> --strict` and fixes
+    every quote it reports from the PDF — wording, `[…]` for cuts, the printed
+    page. A translation in quotation marks is marked `(p. 12, transl.)`.
+11. Human reviews the changes (git diff) and gives feedback.
 
 ### 2. Query (ask a question)
 

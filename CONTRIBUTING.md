@@ -48,7 +48,8 @@ diff -q schema/knowledge-frontmatter.schema.json \
 for rel in scripts/lint-wiki.py scripts/wiki-to-graph.py \
            scripts/graph_mcp.py scripts/wiki-global-graph.py \
            scripts/library.py scripts/bib-subset.py scripts/bib-search.py \
-           scripts/check-pdf-version.py scripts/add-to-library.py \
+           scripts/check-pdf-version.py scripts/check-quotes.py \
+           scripts/add-to-library.py \
            scripts/optimize-pdf.py scripts/forward-search.py \
            scripts/vendor/cytoscape.min.js; do
   diff -q "templates/research-project-template/$rel" "examples/example-project/$rel"
@@ -84,12 +85,13 @@ Two sets of files are duplicated and must stay identical:
   `templates/research-project-template/schema/`, and
   `examples/example-project/schema/`.
 - **Wiki `scripts/`** — two copies: `templates/research-project-template/scripts/`
-  and `examples/example-project/scripts/`. Ten paths, and the authoritative list
-  is the loop in `.github/workflows/lint.yml` ("Script mirrors are in sync") —
+  and `examples/example-project/scripts/`. Thirteen paths, and the authoritative
+  list is the loop in `.github/workflows/lint.yml` ("Script mirrors are in sync") —
   **that** is what gates the build; this prose is a copy and copies drift:
   `lint-wiki.py`, `wiki-to-graph.py`, `graph_mcp.py`, `wiki-global-graph.py`,
   `library.py`, `bib-subset.py`, `bib-search.py`, `check-pdf-version.py`,
-  `add-to-library.py`, `vendor/cytoscape.min.js`.
+  `check-quotes.py`, `add-to-library.py`, `optimize-pdf.py`, `forward-search.py`,
+  `vendor/cytoscape.min.js`.
 
   The repo-root `scripts/` is a **different thing**: maintainer tools
   (`build-library.py`, `lint-plugin.py`, `merge-bibs.py`, `migrate-citekeys.py`,
@@ -126,7 +128,8 @@ cp "$src"/schema/knowledge-frontmatter.schema.json examples/example-project/sche
 for rel in scripts/lint-wiki.py scripts/wiki-to-graph.py \
            scripts/graph_mcp.py scripts/wiki-global-graph.py \
            scripts/library.py scripts/bib-subset.py scripts/bib-search.py \
-           scripts/check-pdf-version.py scripts/add-to-library.py \
+           scripts/check-pdf-version.py scripts/check-quotes.py \
+           scripts/add-to-library.py \
            scripts/optimize-pdf.py scripts/forward-search.py \
            scripts/vendor/cytoscape.min.js; do
   cp "$src/$rel" "examples/example-project/$rel"

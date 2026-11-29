@@ -92,6 +92,7 @@ Create a task-list item for each. Complete in order; do not write files until al
    - `scripts/bib-subset.py` — writes `output/bibtex/references.bib` as the cited subset of the library
    - `scripts/bib-search.py` — page-level full-text search across the library (SQLite FTS5; the index is a local cache, never in the synced folder)
    - `scripts/check-pdf-version.py` — flags manuscript-vs-published PDFs before ingest
+   - `scripts/check-quotes.py` — checks every verbatim quote on a source page against its PDF (wording and printed page)
    - `scripts/add-to-library.py` — adds one PDF directly to the shared master library (the `add-to-library` skill drives it)
    - `scripts/lint-wiki.py`
    - `scripts/wiki-to-graph.py`

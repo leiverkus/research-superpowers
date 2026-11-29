@@ -198,7 +198,7 @@ sketch-first mode is.
 ### Stage C — Finishing
 
 24. **Chapter coherence check** — once every section is approved, read the chapter as a whole, because each section passing on its own does not make the chapter cohere (LLM prose is typically coherent locally and breaks globally). (a) Join the section reverse outlines and read them against the outline's thesis and claim chain: does each section hand on what the next one starts from, does any step of the chain have no section carrying it? (b) **Introduction ↔ conclusion**: is every question, aim or promise the introduction announces answered or explicitly bracketed in the conclusion, and does the conclusion claim nothing the chapter did not argue? (c) Terminology: is each key term used in one sense throughout? Present the findings as a short list with locations; fix only what the user approves — this is a check, not a rewrite pass
-25. **Verify every citation** — each `[@bibkey]` has a matching entry in `output/bibtex/references.bib`
+25. **Verify every citation** — each `[@bibkey]` has a matching entry in `output/bibtex/references.bib`; for every source the chapter quotes directly, `python scripts/check-quotes.py --key <bibkey> --problems-only` reports nothing (see Citation Rules)
 26. **Render check** — run `make render` (or `quarto render`) in the target `output/<book|article>/` directory; fix any errors
 27. **Log** — entry in `knowledge/_meta/log.md`: date, draft, target file, word count, source count
 
@@ -516,6 +516,7 @@ revised.
 - Multiple: `[@finkelstein-2003; @mazar-2011]`
 - Every citation key MUST exist in `output/bibtex/references.bib`
 - Direct quotes: inline with `>` or an em-dash, always with page number
+- **A direct quote enters the manuscript only after `check-quotes.py` passed it.** Before the first section is drafted, run `python scripts/check-quotes.py --key <bibkey> --problems-only` for every source the section may quote; a quote reported `altered`, `gap`, `not-found` or `translated?` is fixed on the source page from the PDF first (see `ingest-source`, "Checking the quotes"), never carried into prose as it stands. A quote drawn from the PDF during reach-back is copied from the PDF text, not retyped, and with its printed page. A translation is given as one ("my translation"), not inside quotation marks as the author's words
 - No uncited claims in argumentative sections (exception: common knowledge, clearly marked)
 - **Positions carry their date.** Before sketching a section, run `python scripts/wiki-to-graph.py timeline <slug>` for each concept or synthesis page the section argues about (MCP: `graph_timeline`), and read the `Research chronology` section of `lint-wiki.py`. The timeline lists the sources in publication order with what each says about the page and about the earlier sources; put the relevant lines into the sketch, so the order of the argument is agreed at STOP 2 and not improvised in prose. Then:
   - A researcher's view is what they hold in their **latest** source in the wiki. An earlier view they gave up (`revises`) appears as history, in the past tense, with what changed their mind: "Finkelstein first dated … [@finkelstein-1996-…]; after the Tel Rehov dates he moved to … [@finkelstein-2003-…]".
@@ -674,6 +675,7 @@ The subagent receives:
 - **The timeline** of each contested concept the section treats (`wiki-to-graph.py timeline <slug>` output, pasted) — which source came first, who answered whom, what has been superseded
 - List of synthesis pages (paths) to pull from
 - List of source pages (paths) with allowed citation keys
+- **The `check-quotes.py` result** for those sources (`--problems-only` output, pasted) — so the subagent quotes only what passed
 - **List of the corresponding source PDF paths** (`<library>/pdf/<bibkey>.pdf` — resolve with `scripts/library.py`) — so the subagent can reach back for examples/context when a page is thin (checklist step 19). Without these, the subagent can only bullet-reflow
 - The section's word budget from the outline (a floor for development, not a ceiling to pad toward)
 - The project's **`Manuscript style` block** from the root `CLAUDE.md`, including the `Style profile` if one exists
@@ -711,6 +713,7 @@ For articles, use `output/article/article.qmd` with single-file layout and `outp
 | "The user's thesis is weak, I'll quietly use my better one" | Put yours next to theirs, with the reason. A silent replacement is the same drift as in prose, one level up. |
 | "Thesis: 'this chapter examines the Low Chronology'" | That is a topic, not a thesis. A thesis can be wrong; a topic cannot. Rewrite it as a claim. |
 | "The source roughly says …" | Either a verbatim quote with page, or a paraphrase with a citation. No hearsay. |
+| "The quote is on the source page, so it is verbatim" | Only if `check-quotes.py` says so. Source pages written before the check existed carry smoothed quotes, cuts without `[…]` and physical-page anchors — on the live corpus, one in thirty quotes and over a hundred anchors. In a manuscript, under the author's name, that is a misquotation. |
 | "I'll vary the term so the prose reads less repetitively" | In a scholarly text a new word is a new concept. Terms of art are repeated exactly. |
 | "Each section was approved, so the chapter is coherent" | Sections pass locally; chapters break globally. Run the chapter coherence check — reverse outlines against the claim chain, introduction against conclusion. |
 | "The reverse outline is just the sketch again" | It is written from the prose. If it matches the sketch line by line without you rereading the paragraphs, you copied it. |

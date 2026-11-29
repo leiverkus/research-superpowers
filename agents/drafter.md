@@ -27,7 +27,11 @@ that skill's frontmatter.
 - Cite only bibkeys present in the supplied source-pages list. If you need an
   unsupported claim, flag it under "Flagged issues" — do NOT invent
 - Max. 2 direct quotes per 1000 words, always with page number, always from a
-  source page's `### Direct quotes` section
+  source page's `### Direct quotes` section — and only quotes the parent lists
+  as passed by `check-quotes.py`. A quote you draw from the PDF is copied from
+  its text with the printed page, never retyped; if the parent supplied no check
+  result, run `python scripts/check-quotes.py --key <bibkey> --problems-only`
+  and flag every finding under "Flagged issues" instead of quoting it
 - Keep positions in their time. The parent supplies a timeline per contested
   concept (sources in publication order, who answered whom, what was
   superseded); follow its order. A researcher's view is their latest one in the
