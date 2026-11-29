@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.50.0] — 2026-11-29
+
+Minor release that checks every verbatim quote on a source page against its
+PDF, mechanically, and makes that check part of ingest, wiki lint and drafting.
 Existing projects get the new script with `python scripts/sync-project.py
 --from-registry --apply` (it is on the synced-script list). The rule changes are
 in skills and agents and need no project update; the template `CLAUDE.md` ingest
