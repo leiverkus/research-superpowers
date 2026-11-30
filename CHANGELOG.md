@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.50.1] — 2026-11-30
+
+Patch release that removes four kinds of false alarm from the quote check
+introduced in 0.50.0.
+
 ### Fixed
 
 - **`check-quotes.py`: four kinds of false alarm**, found while fixing the first
