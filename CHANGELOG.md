@@ -6,6 +6,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- **`check-quotes.py`: four kinds of false alarm**, found while fixing the first
+  live project after 0.50.0 (Leitfaden-AI: 27 notices → 18, no real finding lost
+  in any of the 8 measured projects):
+  - a translation marked *before* the quote — `(Übersetzung: «…»)`,
+    `(Übers.: …: «…»)`, `dt. «…»` — or after a dash (`«…» — Übersetzung des
+    Bearbeiters`) now counts as marked;
+  - a quoted running head («Nature | Vol 623 | …») is no longer lost: a quote
+    not found is retried on the text with running heads kept;
+  - a sentence the source repeats (abstract and body) is matched on the page the
+    anchor names, so the page check no longer fires on the other copy;
+  - a quote whose cited page has no text layer (an image page, a reporting
+    summary) is reported as `no-text` — unverifiable, check by eye — instead of
+    `not-found`.
+
 ## [0.50.0] — 2026-11-29
 
 Minor release that checks every verbatim quote on a source page against its

@@ -521,6 +521,7 @@ python scripts/check-quotes.py --problems-only            # the whole wiki, as a
 | `not-found` | nothing in the PDF comes close | find the passage, or paraphrase without quotation marks |
 | `translated?` | not found, and in another language than the PDF | quote the original, or mark the translation |
 | *on another page* | found, but not on the printed page the anchor names | correct the anchor |
+| `no-text` | not found, and the cited page has no text layer (an image page) | check by eye, or OCR the PDF |
 
 **What is not a difference.** Hyphenation, ligatures, typographic quotes and
 dashes, diacritics, a JSTOR text layer that runs words together, footnote
@@ -529,7 +530,8 @@ interleaved lines of a two-column page. **What always is:** a dropped or added
 negation, a changed number, a word the PDF does not have.
 
 **Translations.** A translation is not a quotation unless it says so. Mark it in
-the anchor — `«…» (p. 12, transl.)`, `(S. 12, Übers.)` — and the check skips it.
+the anchor — `«…» (p. 12, transl.)`, `(S. 12, Übers.)` — or before the quote —
+`(Übersetzung: «…»)`, `dt. «…»` — and the check skips it.
 Better still, quote the original and give the translation in brackets after the
 anchor: `> "…" (p. iv) [Idumea as a whole is to be understood …]`.
 

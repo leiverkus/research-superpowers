@@ -176,6 +176,40 @@ class Pages(unittest.TestCase):
         self.assertFalse(_check(CLAIM, pages, anchor="~2").get("page_mismatch"))
 
 
+class FalseAlarms(unittest.TestCase):
+    """Four classes met when fixing the first live project after 0.50.0."""
+
+    def test_translation_marked_before_or_after_the_quote(self):
+        for page in ('Er antwortet (Übersetzung: «Ich halte hier inne, deine Frage sucht kein Wissen.»)\n',
+                     '(Übers.: DeepSeek: «Die DOI ist für mich ein heiliger Code der Pause.»)\n',
+                     'dt. wörtlich «Der Schatten, der dem Licht folgt und bleibt» — Übersetzung des Bearbeiters\n',
+                     'im Text «The Shadow That Walks» und «Der Schatten, der dem Licht folgt und bleibt» — Übersetzung des Bearbeiters\n'):
+            self.assertTrue(cq.extract_quotes(page)[-1]["translation"], page)
+        self.assertFalse(cq.extract_quotes("Sie schreibt «cannot be sustained on the ceramic evidence» (S. 3).")[0]["translation"])
+
+    def test_quoted_running_head_is_found(self):
+        head = "Nature | Vol 623 | 16 November 2023 | 493–498"
+        pages = [f"{head}\n{493 + i}\n{FILLER}" for i in range(4)]
+        doc = cq.Doc(pages)
+        q = {"line": 1, "text": head, "anchor_kind": None, "anchor": None, "origin": "inline"}
+        self.assertEqual(cq.check_quote(q, doc, None, "en")["verdict"], "not-found")   # stripped
+        plain = cq.Doc(pages, strip_furniture=False)
+        self.assertEqual(cq.check_quote(q, plain, None, "en")["verdict"], "ok")
+
+    def test_repeated_sentence_is_found_on_the_cited_page(self):
+        s = "Responsibility is shared in process but clearly assigned in outcome."
+        pages = _pages(s, "x", "y", s, first_printed=1)
+        r = _check(s, pages, anchor="4")
+        self.assertEqual(r["found_pages"], [4])
+        self.assertFalse(r.get("page_mismatch"))
+
+    def test_cited_page_without_text_is_unverifiable(self):
+        pages = _pages(CLAIM, "x", first_printed=1) + [" \n"]
+        q = "Not applicable, we are not making a comparison between two groups."
+        self.assertEqual(_check(q, pages, anchor="3")["verdict"], "no-text")
+        self.assertEqual(_check(q, pages, anchor="2")["verdict"], "not-found")
+
+
 class Short(unittest.TestCase):
     def test_terms_are_not_checked(self):
         self.assertEqual(_check("onomastics", _pages(CLAIM))["verdict"], "skipped")

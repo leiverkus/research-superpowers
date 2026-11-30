@@ -30,8 +30,11 @@ WHAT IT REPORTS (per quote)
                 translation presented as a quote; quote the original, or mark it
                 as a translation (see `translation`)
   not-found     nothing in the PDF comes close
-  translation   marked by the page as a translation — «…» (p. 12, transl.) /
-                (S. 12, Übers.) — and therefore not compared
+  no-text       not found, and the cited page has no text layer (an image page,
+                a reporting summary): cannot be checked here — check it by eye
+  translation   marked by the page as a translation — «…» (p. 12, transl.),
+                (S. 12, Übers.), «…» — Übersetzung des Bearbeiters, or a marker
+                before it: (Übersetzung: «…»), dt. «…» — and therefore not compared
   page          found, but on a different printed page than the anchor says
                 (reported in addition to `ok`/`altered`)
 
@@ -135,6 +138,18 @@ def _own_lines(body: str) -> list[tuple[int, str]]:
 # A quotation the page itself marks as translated: «…» (p. 12, transl.), (Übers.),
 # (trad.). It cannot stand in the PDF, and it is honest — so it is not checked.
 TRANSLATION = re.compile(r"^\s*[.,;:]?\s*\([^)]*\b(transl|übers|trans|trad)\b", re.I)
+# The same marker in the other places people put it: after a dash — «…» — Übersetzung
+# des Bearbeiters — or BEFORE the quote: (Übersetzung: «…»), (Übers.: DeepSeek: «…»),
+# dt. «…», dt. wörtlich «…». Found on the live corpus, all honest, all reported as
+# `translated?` before the check looked there.
+TRANSLATION_AFTER = re.compile(r"^[^«»\n]{0,15}?[(—–]\s*[^)«»\n]{0,30}?\b(transl|übers|trad)", re.I)
+TRANSLATION_BEFORE = re.compile(
+    r"\b(übers\w*|transl\w*|trad\.|dt\.|deutsch|wörtlich)[^«»\"“„]{0,40}$", re.I)
+
+
+def _is_translation(before: str, after: str) -> bool:
+    return bool(TRANSLATION.match(after) or TRANSLATION_AFTER.match(after)
+                or TRANSLATION_BEFORE.search(before[-60:]))
 
 
 def _anchor(after: str) -> tuple[str | None, str | None]:
@@ -185,18 +200,20 @@ def extract_quotes(text: str) -> list[dict]:
                     and not QUOTE_LINE.match(lines[j + 1][1]):
                 j += 1
                 buf += " " + lines[j][1].lstrip()[1:].strip()
-            for span, after in _quoted_spans(buf.strip()):
+            joined = buf.strip()
+            for span, after in _quoted_spans(joined):
                 kind, where = _anchor(after)
+                before = joined[:len(joined) - len(after) - len(span) - 2]
                 quotes.append({"line": n + offset, "text": span, "anchor_kind": kind,
                                "anchor": where, "origin": "blockquote",
-                               "translation": bool(TRANSLATION.match(after))})
+                               "translation": _is_translation(before, after)})
             i = j + 1
             continue
         for g in GUILLEMETS.finditer(line):
             kind, where = _anchor(line[g.end():])
             quotes.append({"line": n + offset, "text": g.group(1), "anchor_kind": kind,
                            "anchor": where, "origin": "inline",
-                           "translation": bool(TRANSLATION.match(line[g.end():]))})
+                           "translation": _is_translation(line[:g.start()], line[g.end():])})
         i += 1
 
     # `because:` rationales in the frontmatter quote this source too.
@@ -207,7 +224,7 @@ def extract_quotes(text: str) -> list[dict]:
             kind, where = _anchor(line[g.end():])
             quotes.append({"line": n, "text": g.group(1), "anchor_kind": kind,
                            "anchor": where, "origin": "because",
-                           "translation": bool(TRANSLATION.match(line[g.end():]))})
+                           "translation": _is_translation(line[:g.start()], line[g.end():])})
     return quotes
 
 
@@ -290,12 +307,12 @@ SEED = 10      # length of the probes used to locate a candidate passage
 class Doc:
     """The PDF as one letter stream, remembering the page and word of every letter."""
 
-    def __init__(self, pages: list[str]):
+    def __init__(self, pages: list[str], strip_furniture: bool = True):
         self.pages = pages
         self.tok: list[str] = []
         chars, self.page_of, self.tok_of = [], [], []
         self.line_starts: set[int] = set()
-        furniture = page_furniture(pages)
+        furniture = page_furniture(pages) if strip_furniture else set()
         pos = 0
         for k, p in enumerate(pages, 1):
             body = normalise(p)                  # joins words hyphenated across lines
@@ -312,9 +329,19 @@ class Doc:
         self.line_starts.add(pos)
         self.stream = "".join(chars)
 
-    def find_exact(self, frag: str) -> int | None:
+    def find_exact(self, frag: str, prefer: set[int] | None = None) -> int | None:
+        """First occurrence — or, when `prefer` names physical pages, the first one on
+        those pages. A sentence the source repeats (abstract and body) stands where the
+        anchor says, and the page check must not fire on the other copy."""
         c = self.stream.find(frag)
-        return None if c < 0 else c
+        if c < 0 or not prefer:
+            return None if c < 0 else c
+        first, seen = c, 0
+        while c >= 0 and seen < 50:
+            if self.page_of[c] in prefer:
+                return c
+            c, seen = self.stream.find(frag, c + 1), seen + 1
+        return first
 
     def pieces(self, frag: str, min_piece: int = 15, max_pieces: int = 4,
                reach: int = 4000) -> list[tuple[int, int]] | None:
@@ -510,6 +537,20 @@ def language(toks: list[str]) -> str | None:
 
 # ── checking ─────────────────────────────────────────────────────────────────
 
+def _cited_page_has_no_text(q: dict, doc: "Doc", offset: int | None) -> bool:
+    """The anchor points at a page with no text layer — a scanned figure, a reporting
+    summary printed as an image. Without an offset the anchor is read as a physical
+    page, which is what such pages usually carry."""
+    cited = _cited_range(q["anchor"]) if q["anchor_kind"] == "p" else None
+    if not cited:
+        return False
+    off = offset or 0
+    phys = [n - off for n in range(cited[0], cited[1] + 1)]
+    if not all(1 <= k <= len(doc.pages) for k in phys):
+        return False
+    return all(len(doc.pages[k - 1].strip()) < 20 for k in phys)
+
+
 def check_quote(q: dict, doc: Doc, offset: int | None, doc_lang: str | None) -> dict:
     frags = fragments(q["text"])
     r = {**q, "verdict": None, "found_pages": None, "pdf_text": None,
@@ -521,10 +562,14 @@ def check_quote(q: dict, doc: Doc, offset: int | None, doc_lang: str | None) -> 
         r["verdict"] = "translation"
         return r
 
+    cited = _cited_range(q["anchor"]) if q["anchor_kind"] == "p" else None
+    prefer = None
+    if cited and offset is not None:
+        prefer = set(range(cited[0] - offset - 1, cited[1] - offset + 2))
     verdicts, spans = [], []
     for f in frags:
         s = "".join(f)
-        at = doc.find_exact(s)
+        at = doc.find_exact(s, prefer)
         if at is not None:
             verdicts.append("ok")
             spans.append((at, at + len(s)))
@@ -579,6 +624,8 @@ def check_quote(q: dict, doc: Doc, offset: int | None, doc_lang: str | None) -> 
             break
     else:
         r["verdict"] = "ok"
+    if r["verdict"] == "not-found" and _cited_page_has_no_text(q, doc, offset):
+        r["verdict"] = "no-text"             # an image page: cannot be checked, not wrong
     if r["verdict"] == "not-found":
         qlang = language(tokens(q["text"]))
         if qlang and doc_lang and qlang != doc_lang:
@@ -595,7 +642,7 @@ def check_quote(q: dict, doc: Doc, offset: int | None, doc_lang: str | None) -> 
     return r
 
 
-RANK = {"ok": 0, "skipped": 0, "translation": 0, "gap": 1, "layout": 2, "altered": 3, "translated?": 4, "not-found": 4}
+RANK = {"ok": 0, "skipped": 0, "translation": 0, "gap": 1, "layout": 2, "no-text": 2, "altered": 3, "translated?": 4, "not-found": 4}
 
 
 def check_page(page: Path, lib_mod, bib_pages: dict) -> dict:
@@ -621,16 +668,20 @@ def check_page(page: Path, lib_mod, bib_pages: dict) -> dict:
     out["status"] = "checked"
     out["page_check"] = offset is not None
     lang = language(doc.tok[:3000])
-    raw_doc = None
+    raw_doc = plain_doc = None
     out["quotes"] = []
     for q in quotes:
         r = check_quote(q, doc, offset, lang)
-        if r["verdict"] not in ("ok", "skipped"):
+        if r["verdict"] not in ("ok", "skipped", "translation"):
+            # Second reading order, then the text with running heads kept: a quote of
+            # a running head ("Nature | Vol 623 | …") is stripped away by the first two.
             if raw_doc is None:
                 raw_doc = Doc(extract_pages(pdf, raw=True))
-            r2 = check_quote(q, raw_doc, offset, lang)
-            if RANK[r2["verdict"]] < RANK[r["verdict"]]:
-                r = r2
+                plain_doc = Doc(pages, strip_furniture=False)
+            for other in (raw_doc, plain_doc):
+                r2 = check_quote(q, other, offset, lang)
+                if RANK[r2["verdict"]] < RANK[r["verdict"]]:
+                    r = r2
         out["quotes"].append(r)
     # A text layer that runs words together (old JSTOR scans: "andCultural") makes
     # every comparison on it shaky. Say so once, at the source, instead of letting
@@ -676,7 +727,7 @@ def report(results: list[dict], problems_only: bool) -> str:
                 out.append(f"· {r['bibkey']}: {r['status']}")
             continue
         bad = [q for q in qs if q["verdict"] in PROBLEMS or q.get("page_mismatch")
-               or (q["verdict"] == "layout" and not problems_only)]
+               or (q["verdict"] in ("layout", "no-text") and not problems_only)]
         if problems_only and not bad:
             continue
         ok = sum(q["verdict"] == "ok" for q in qs)
@@ -697,6 +748,7 @@ def report(results: list[dict], problems_only: bool) -> str:
     head = (f"Quotes: {tally['ok']} ok · {tally['altered']} altered · {tally['gap']} silent gap · "
             f"{tally['not-found']} not found · {tally['translated?']} translated? · "
             f"{tally['page']} on another page · {tally['layout']} unverifiable (PDF reading order) · "
+            f"{tally['no-text']} unverifiable (cited page has no text) · "
             f"{tally['translation']} marked as translation · {tally['skipped']} too short to check")
     tail = f"Source pages without PDF: {tally['no-pdf']} · scans without text: {tally['no-text']}"
     return "\n".join([head, tail] + out)
